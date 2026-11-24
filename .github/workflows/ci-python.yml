@@ -1,0 +1,52 @@
+# Назва workflow: її видно у вкладці Actions на GitHub
+name: CI
+
+# Коли запускати: при кожному push.
+# Pull request-ів поки немає, тому окремий тригер для них не потрібен
+on: push
+
+jobs:
+  test:
+    # Віртуальна машина, на якій виконується job
+    runs-on: ubuntu-latest
+
+    # Тестам потрібна MySQL. GitHub підніме її в окремому контейнері
+    services:
+      mysql:
+        # Та сама версія, що й у вас
+        image: mysql:9.7
+        env:
+          MYSQL_ROOT_PASSWORD: root
+        ports:
+          - 3306:3306
+        # Чекаємо, поки MySQL буде готова приймати підключення
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -proot"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
+
+    # Ті самі змінні, що у вашому .env (він у .gitignore, тому на GitHub його немає).
+    # Значення тут тестові: база живе лише поки йде CI.
+    # root потрібен, щоб conftest.py міг створити тестову базу
+    env:
+      DB_HOST: 127.0.0.1
+      DB_USER: root
+      DB_PASSWORD: root
+      DB_NAME: mind_card_notes_test
+
+    # Кроки виконуються по черзі, зверху вниз
+    steps:
+      - name: Завантажити код
+        uses: actions/checkout@v7
+
+      - name: Встановити Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+
+      - name: Встановити залежності
+        run: pip install -r requirements-dev.txt
+
+      - name: Запустити тести
+        run: pytest
