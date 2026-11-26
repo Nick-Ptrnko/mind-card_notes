@@ -1,6 +1,6 @@
 # Назва workflow: її видно у вкладці Actions на GitHub
-name: CI
-
+name: ci-python
+run-name: CI run by ${{ github.actor }}
 # Коли запускати: при кожному push.
 # Pull request-ів поки немає, тому окремий тригер для них не потрібен
 on: push
@@ -13,7 +13,6 @@ jobs:
     # Тестам потрібна MySQL. GitHub підніме її в окремому контейнері
     services:
       mysql:
-        # Та сама версія, що й у вас
         image: mysql:9.7
         env:
           MYSQL_ROOT_PASSWORD: root

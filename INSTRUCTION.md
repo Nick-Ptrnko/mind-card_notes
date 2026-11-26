@@ -25,7 +25,7 @@ Install the required packages from `requirements.txt`:
 
 ```bash
 pip install --upgrade pip
-pip install -r requirements.txt
+pip install -r requirements-dev.txt
 ```
 
 ### Step 1.3: Configure Environment Variables
@@ -47,7 +47,7 @@ APP_TIMEZONE=Europe/Kyiv
 Launch the development server bound to your WireGuard VPN interface IP:
 
 ```bash
-fastapi dev main.py --host 10.0.0.1
+fastapi dev ./src/main.py --host 10.0.0.1
 ```
 
 > **Note:** `10.0.0.1` is the server's IP address within the **WireGuard VPN** network, allowing you to securely access your notes from any connected device at `http://10.0.0.1:8000`.
