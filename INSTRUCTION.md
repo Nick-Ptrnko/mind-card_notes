@@ -114,6 +114,7 @@ Start the container in detached mode (`-d`), mapping port `8000` and passing you
 docker run -d \
   -p 8000:8000 \
   --env-file .env \
+  -v "$(pwd)/data:/app/data" \
   --name mind-notes-app \
   mind-card_notes:latest
 ```

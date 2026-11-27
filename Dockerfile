@@ -1,4 +1,3 @@
-
 # 1. Використовуємо легку версію Python
 FROM python:3.11-slim
 
@@ -9,11 +8,11 @@ WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
-# 4. Копіюємо вміст теки з Dockerfile у контейнер
-COPY . .
+# 4. Копіюємо код застосунку, зберігаючи теку src
+COPY src/ ./src/
 
 # 5. Expose port to the host
 EXPOSE 8000
 
-# 6. Команда для запуску скрипта
-CMD ["uvicorn", "main:app", "--host", "0.0.0.0"]
+# 6. Команда для запуску застосунку
+CMD ["uvicorn", "main:app", "--app-dir", "src", "--host", "0.0.0.0"]

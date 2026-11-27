@@ -2,11 +2,13 @@ import json
 import os
 import tempfile
 from datetime import datetime
+from pathlib import Path
 
 from repository import NoteRepository
 
-DATA_DIR = "data"
-os.makedirs(DATA_DIR, exist_ok=True)
+PROJECT_DIR = Path(__file__).resolve().parent.parent
+DATA_DIR = PROJECT_DIR / "data"
+DATA_DIR.mkdir(exist_ok=True)
 DEFAULT_BACKUP_FILE = os.path.join(DATA_DIR, "mind_card_backup.json")
 DATE_FORMAT = "%Y-%m-%d %H:%M:%S"
 

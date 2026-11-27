@@ -1,23 +1,29 @@
 import os
+from pathlib import Path
+
 from datetime import datetime
 from urllib.parse import urlencode
-
+from pymysql import MySQLError
 from backup import export_notes_to_json, import_notes_from_json
 from fastapi import FastAPI, Form, HTTPException, Request
 from fastapi.responses import RedirectResponse
 from fastapi.templating import Jinja2Templates
+
 from note import Note
-from pymysql import MySQLError
 from repository import DuplicateTitleError, NoteRepository
 
-app = FastAPI(title="Mind Card Notes Web")
-templates = Jinja2Templates(directory="templates")
+SRC_DIR = Path(__file__).resolve().parent
+PROJECT_DIR = SRC_DIR.parent
+
+app = FastAPI(title="Mind Card Notes")
+templates = Jinja2Templates(directory=SRC_DIR / "templates")
+
 repo = NoteRepository()
 
-DATA_DIR = "data"
-os.makedirs(DATA_DIR, exist_ok=True)
+DATA_DIR = PROJECT_DIR / "data"
+DATA_DIR.mkdir(exist_ok=True)
 
-BIO_FILE = os.path.join(DATA_DIR, "bio.txt")
+BIO_FILE = DATA_DIR / "bio.txt"
 
 
 def get_bio() -> str:
