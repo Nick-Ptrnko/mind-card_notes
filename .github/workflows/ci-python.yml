@@ -2,7 +2,6 @@
 name: ci-python
 run-name: CI run by ${{ github.actor }}
 # Коли запускати: при кожному push.
-# Pull request-ів поки немає, тому окремий тригер для них не потрібен
 on: push
 
 jobs:
