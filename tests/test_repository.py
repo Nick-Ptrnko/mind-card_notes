@@ -6,11 +6,13 @@ from datetime import timedelta
 
 from repository import now_local
 
+
 def test_add_uses_app_timezone():
     repo = NoteRepository()
     note = repo.add("Часовий пояс", "Текст")
 
     assert abs(note.created_at - now_local()) < timedelta(seconds=5)
+
 
 def test_add_and_get_note():
     repo = NoteRepository()

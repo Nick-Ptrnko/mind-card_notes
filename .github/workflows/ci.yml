@@ -1,0 +1,110 @@
+# Назва workflow: її видно у вкладці Actions на GitHub
+name: ci-python
+run-name: CI run by ${{ github.actor }}
+# Коли запускати: при кожному push (у будь-яку гілку).
+on: push
+
+# Мінімальні права для GITHUB_TOKEN: лише читання коду
+permissions:
+  contents: read
+
+jobs:
+  # Job 1: перевірка стилю коду. Швидка, MySQL не потрібна
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Завантажити код
+        uses: actions/checkout@v7
+
+      - name: Встановити Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+
+      - name: Встановити flake8
+        run: pip install flake8==7.5.0
+
+      # Налаштування (довжина рядка тощо) беруться з файлу .flake8
+      - name: Перевірити стиль (flake8)
+        run: flake8 .
+
+  # Job 2: тести (виконується паралельно з lint)
+  test:
+    # Віртуальна машина, на якій виконується job
+    runs-on: ubuntu-latest
+
+    # Тестам потрібна MySQL. GitHub підніме її в окремому контейнері
+    services:
+      mysql:
+        image: mysql:9.7
+        env:
+          MYSQL_ROOT_PASSWORD: root
+        ports:
+          - 3306:3306
+        # Чекаємо, поки MySQL буде готова приймати підключення
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -proot"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
+
+    # Ті самі змінні, що у вашому .env (він у .gitignore, тому на GitHub його немає).
+    # Значення тут тестові: база живе лише поки йде CI.
+    # root потрібен, щоб conftest.py міг створити тестову базу
+    env:
+      DB_HOST: 127.0.0.1
+      DB_USER: root
+      DB_PASSWORD: root
+      DB_NAME: mind_card_notes_test
+
+    # Кроки виконуються по черзі, зверху вниз
+    steps:
+      - name: Завантажити код
+        uses: actions/checkout@v7
+
+      - name: Встановити Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+
+      - name: Встановити залежності
+        run: pip install -r requirements-dev.txt
+
+      - name: Запустити тести
+        run: pytest
+
+  # Job 3: збірка Docker-образу і push на Docker Hub.
+  docker:
+    # Запускається лише якщо і lint, і test пройшли успішно
+    needs: [lint, test]
+    # ...і лише для гілки master (develop та інші гілки пропускають цю job)
+    if: github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Завантажити код
+        uses: actions/checkout@v7
+
+      # Секрети задаються в Settings → Secrets and variables → Actions
+      - name: Увійти в Docker Hub
+        uses: docker/login-action@v4
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      # Формує теги: latest і sha-<короткий хеш коміту>
+      - name: Підготувати теги та мітки образу
+        id: meta
+        uses: docker/metadata-action@v6
+        with:
+          images: nickptrnko/mind-card_notes
+          tags: |
+            type=raw,value=latest
+            type=sha
+
+      - name: Зібрати образ і запушити
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
