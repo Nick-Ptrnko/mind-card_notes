@@ -1,5 +1,5 @@
 # Назва workflow: її видно у вкладці Actions на GitHub
-name: ci-python
+name: ci
 run-name: CI run by ${{ github.actor }}
 # Коли запускати: при кожному push (у будь-яку гілку).
 on: push
@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   # Job 1: перевірка стилю коду. Швидка, MySQL не потрібна
-  lint:
+  python-ci_lint:
     runs-on: ubuntu-latest
     steps:
       - name: Завантажити код
@@ -24,12 +24,12 @@ jobs:
       - name: Встановити flake8
         run: pip install flake8==7.5.0
 
-      # Налаштування (довжина рядка тощо) беруться з файлу .flake8
-      - name: Перевірити стиль (flake8)
+      # Налаштування (довжина рядка, складність функцій) беруться з файлу .flake8
+      - name: Перевірити стиль і складність (flake8)
         run: flake8 .
 
   # Job 2: тести (виконується паралельно з lint)
-  test:
+  python-ci_test:
     # Віртуальна машина, на якій виконується job
     runs-on: ubuntu-latest
 
@@ -70,19 +70,31 @@ jobs:
       - name: Встановити залежності
         run: pip install -r requirements-dev.txt
 
-      - name: Запустити тести
-        run: pytest
+      # coverage запускає pytest і рахує, який відсоток коду з src/ виконали тести
+      - name: Запустити тести з coverage
+        run: coverage run --source=src -m pytest
+
+      # Таблиця покриття по файлах з'явиться в логах цього кроку
+      - name: Показати звіт coverage
+        run: coverage report
 
   # Job 3: збірка Docker-образу і push на Docker Hub.
-  docker:
+  docker-ci:
     # Запускається лише якщо і lint, і test пройшли успішно
-    needs: [lint, test]
-    # ...і лише для гілки master (develop та інші гілки пропускають цю job)
-    if: github.ref == 'refs/heads/master'
+    needs: [python-ci_lint, python-ci_test]
+    # ...і лише для гілки master або git-тегу виду v1.5 (develop та інші гілки пропускають цю job)
+    if: github.ref == 'refs/heads/master' || startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     steps:
       - name: Завантажити код
         uses: actions/checkout@v7
+
+      # Зберігає код з src/ як артефакт: його можна завантажити зі сторінки запуску в Actions
+      - name: Зберегти код як артефакт
+        uses: actions/upload-artifact@v7
+        with:
+          name: python-artifacts
+          path: ./src
 
       # Секрети задаються в Settings → Secrets and variables → Actions
       - name: Увійти в Docker Hub
@@ -91,15 +103,17 @@ jobs:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
 
-      # Формує теги: latest і sha-<короткий хеш коміту>
+      # Формує теги образу:
+      #  - push у master        -> latest
+      #  - git-тег v1.5         -> 1.5 (літера v відкидається)
       - name: Підготувати теги та мітки образу
         id: meta
         uses: docker/metadata-action@v6
         with:
           images: nickptrnko/mind-card_notes
           tags: |
-            type=raw,value=latest
-            type=sha
+            type=raw,value=latest,enable={{is_default_branch}}
+            type=match,pattern=v(.*),group=1
 
       - name: Зібрати образ і запушити
         uses: docker/build-push-action@v7

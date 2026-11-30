@@ -28,7 +28,7 @@ services:
 
   app:
     # Continues the existing image line: nickptrnko/mind-card_notes:1.2, 1.3, ...
-    image: nickptrnko/mind-card_notes:${APP_VERSION:-1.4}
+    image: nickptrnko/mind-card_notes:${APP_VERSION:-1.5}
     build:
       context: .
       tags:
