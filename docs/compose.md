@@ -81,7 +81,7 @@ docker compose logs -f app
 
 `--build` makes Compose build the image again from your code. If the code and `requirements.txt` did not change, Docker uses its cache, so it is fast and the containers are not recreated.
 
-Do not use `--build` on a server when CI builds the image and puts it on Docker Hub. There, use (**CD start here**):
+Do not use `--build` on a server when CI builds the image and puts it on Docker Hub. There, use (**CD starts here**):
 
 ```bash
 docker compose pull

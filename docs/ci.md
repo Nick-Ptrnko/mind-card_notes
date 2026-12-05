@@ -52,7 +52,7 @@ git push origin v1.6
 ```
 
 5. Open the *Actions* tab. Wait for green. Then check the tag `1.6` on Docker Hub.
-6. On the server (**CD start here**), set `APP_VERSION=1.6` in `.env`, then (see [compose.md](compose.md#4-run)):
+6. On the server (**CD starts here**), set `APP_VERSION=1.6` in `.env`, then (see [compose.md](compose.md#4-run)):
 
 ```bash
 docker compose pull
