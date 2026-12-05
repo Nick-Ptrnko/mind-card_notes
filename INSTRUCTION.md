@@ -1,200 +1,90 @@
-# Deployment Instructions
+# Instructions
 
-This guide covers two ways to deploy and run **Mind Card Notes**:
-1. [Local Deployment in `.venv` (Linux)](#1-local-deployment-in-venv-linux)
-2. [Docker Deployment](#2-docker-deployment)
+How to run and release **Mind Card Notes**. Start here, then open the instruction you need.
 
----
-
-## 1. Local Deployment in `.venv` (Linux)
-
-Follow these steps to run the application directly on a Linux host using a Python virtual environment.
-
-### Step 1.1: Create and Activate a Virtual Environment
-
-Navigate to the project root directory and create a virtual environment named `.venv`:
-
-```bash
-python3 -m venv .venv
-source .venv/bin/activate
-```
-
-### Step 1.2: Install Dependencies
-
-Install the required packages from `requirements.txt`:
-
-```bash
-pip install --upgrade pip
-pip install -r requirements-dev.txt
-```
-
-### Step 1.3: Configure Environment Variables
-
-Create or update your `.env` file in the root directory with your local MySQL credentials:
-
-```env
-DB_HOST=127.0.0.1
-DB_USER=mysqluser
-DB_PASSWORD=змініть_мене
-DB_NAME=mind_card_notes
-DB_ROOT_PASSWORD=змініть_мене_теж
-APP_BIND_IP=10.0.0.1
-APP_TIMEZONE=Europe/Kyiv
-```
-
-### Step 1.4: Start the FastAPI Application
-
-Launch the development server bound to your WireGuard VPN interface IP:
-
-```bash
-fastapi dev ./src/main.py --host 10.0.0.1
-```
-
-> **Note:** `10.0.0.1` is the server's IP address within the **WireGuard VPN** network, allowing you to securely access your notes from any connected device at `http://10.0.0.1:8000`.
+| Instruction | What | Status |
+|-------------|------|--------|
+| [docs/venv.md](docs/venv.md) | Run in `.venv`, run tests | Ready |
+| [docs/docker.md](docs/docker.md) | Run in Docker without Compose | Ready |
+| [docs/compose.md](docs/compose.md) | Run with Docker Compose, database folder, backups | Ready |
+| [docs/ci.md](docs/ci.md) | CI and releases | Ready |
+| CD, Kubernetes, Azure, Terraform | | Planned |
 
 ---
 
-## 2. Docker Deployment
+## Rules for all instructions
 
-This section explains how to build the Docker image for **Mind Card Notes**, configure your host's local MySQL server to accept connections from the container, and launch the application.
+- Run commands from the project root (the folder with `Dockerfile`).
+- Use **one way to run at a time**. They share host ports (80, 3306) and some container names.
+- The app has no login. Access control is the VPN only. Never open the port to the internet.
+- Steps that can delete data are marked **Danger**.
 
-### Step 2.1: Build the Docker Image
+---
 
-Run the following command in the root directory of the project (where the `Dockerfile` is located) to build the image:
-
-```bash
-docker build -t mind-card_notes .
-```
-
-### Step 2.2: Configure Local MySQL for Docker Access
-
-Since the application runs inside a Docker container and connects to a MySQL database hosted directly on your machine, you need to ensure MySQL listens to connections from the Docker network interface.
-
-1. **Check Your Host's Docker IP Address:**
-   Find the IP address assigned to the `docker0` network interface on your host machine:
-   ```bash
-   ip a | grep docker
-   ```
-   *(Typically, this IP address is `172.17.0.1`.)*
-
-2. **Check Current MySQL `bind-address`:**
-   Verify which IP addresses your local MySQL server is currently listening on:
-   ```bash
-   mysql -u mysqluser -p -e "SHOW VARIABLES LIKE 'bind_address';"
-   ```
-
-3. **Update MySQL Configuration:**
-   If `bind_address` is set to `127.0.0.1`, the container will not be able to reach the database. Open the MySQL configuration file:
-   ```bash
-   sudo nano /etc/mysql/mysql.conf.d/mysqld.cnf
-   ```
-   Locate the `[mysqld]` section and set `bind-address` to `0.0.0.0` (to listen on all interfaces) or specifically to your Docker bridge IP:
-   ```ini
-   [mysqld]
-   bind-address = 0.0.0.0
-   ```
-   Save the file and restart the MySQL service to apply the changes:
-   ```bash
-   sudo systemctl restart mysql
-   ```
-
-### Step 2.3: Configure Environment Variables for Docker
-
-Update your `.env` file so the containerized application knows where to find the MySQL database on the host machine. Set `DB_HOST` to the Docker network IP found in **Step 2.2**:
-
-```env
-DB_HOST=172.17.0.1
-```
-
-### Step 2.4: Run the Docker Container
-
-Start the container in detached mode (`-d`), mapping port `8000` and passing your `.env` file:
+## Create `.env`
 
 ```bash
-docker run -d \
-  -p 8000:8000 \
-  --env-file .env \
-  -v "$(pwd)/data:/app/data" \
-  --name mind-notes-app \
-  mind-card_notes:latest
-```
-Once started, the web application will be accessible at `http://localhost:8000` (or via your WireGuard VPN IP).
-
-
-# Instruction: deployment with Docker Compose
-
-## 1. Prepare the files
-
-```
-chmod +x db/scripts-backup/*.sh
-chmod +x db/init/*.sh
+cp .env.example .env
 ```
 
-Copy .env into work dir.
+Edit the values. `.env` is in `.gitignore`. Never commit it.
 
-## 2. Does the data volume already exist?
+| Variable | Meaning | Used by |
+|----------|---------|---------|
+| `DB_USER`, `DB_PASSWORD`, `DB_NAME` | app database and its user | all |
+| `DB_ROOT_PASSWORD` | MySQL root password | Docker, backup scripts |
+| `APP_BIND_IP` | address the app listens on | all |
+| `APP_TIMEZONE` | timezone of the note time | all |
+| `APP_VERSION` | image tag | Compose |
+| `DB_HOST` | where MySQL is | **not in `.env`** (see below) |
+
+**`APP_BIND_IP`.** Use the WireGuard IP of the server (for example `10.0.0.1`). If it is not set, the app listens on `127.0.0.1` only (this computer).
+
+**Why `DB_HOST` is not in `.env`.** Its value depends on how you run: `127.0.0.1` for `.venv` and `pytest`, a container name for Docker. Compose reads `.env`, so `DB_HOST=127.0.0.1` there would make the container look for MySQL inside itself. Pass `DB_HOST` in the command (`DB_HOST=127.0.0.1 pytest`) or in the steps of the instruction.
+
+**Shell variables win over `.env`.** Order of values in Compose: 1) variables in your terminal, 2) `.env`, 3) the default in `${VAR:-default}`. If you ran `set -a; . ./.env` in a terminal, the old values stay there, and Compose ignores changes in `.env`. Fix: open a new terminal, or run:
 
 ```bash
-docker volume ls
+unset DB_USER DB_PASSWORD DB_NAME DB_ROOT_PASSWORD APP_BIND_IP APP_TIMEZONE APP_VERSION DB_HOST
 ```
 
-**No, it does not (default).** Leave docker-compose.yml as it is. On the first start Compose creates the volume, MySQL creates the main database and the user from .env, and db/init/01-test-db.sh creates the test database.
+---
 
-**Yes, it does.** In docker-compose.yml, in the `volumes:` block, comment out variant A and uncomment variant B. Then:
+## Verify (any way to run)
 
-- MYSQL_DATABASE, MYSQL_USER, MYSQL_PASSWORD and db/init are ignored; the credentials stored in the volume apply.
-- DB_ROOT_PASSWORD in .env must match the root password stored in the volume.
-- The volume must contain data of the same MySQL version (9.7). For data from another server, make a dump there and restore it into a new volume:
+Print the HTTP status of the home page (expect `200`):
 
 ```bash
-CONTAINER=OLD_CONTAINER_NAME ./db/scripts-backup/backup.sh    # on the old server
-./db/scripts-backup/restore.sh                                # after step 4, on the new one
+curl -s -o /dev/null -w "%{http_code}\n" http://10.0.0.1
 ```
 
-## 3. Stop the old containers
+For `.venv` use the port: `http://10.0.0.1:8000`. Then open the address in a browser: create a note, restart the app, and check that the note is still there.
 
-Containers have fixed names and the application takes host port 80, so stop and remove any old stack that uses them. Never run two MySQL servers on one volume.
+Check on which address the container listens (Docker and Compose):
 
 ```bash
-docker stop OLD_CONTAINER_NAME
-docker rm OLD_CONTAINER_NAME
+docker port mind-notes-app
+docker port mind_card_app
 ```
 
-Removing a container does not delete its volume.
+`127.0.0.1:80` means `APP_BIND_IP` was not loaded.
 
-## 4. Run
+---
 
-```bash
-docker compose up -d --build
-docker compose ps
-docker compose logs -f app
-```
+## Common errors
 
-The first start on a new volume takes longer. Open http://10.0.0.1 (or the address from APP_BIND_IP).
+| Symptom | Likely cause | What to do |
+|---------|--------------|------------|
+| Page shows 500; logs have `TypeError: get_logger()` | `opentelemetry-api` 1.46 does not work with FastAPI telemetry | add `opentelemetry-api==1.45.3` to `requirements.txt`, rebuild |
+| `Cannot assign requested address` | `APP_BIND_IP` is not an address of this computer (WireGuard is off) | start WireGuard or use `127.0.0.1` |
+| `port is already allocated` / `address already in use` | another run or service uses port 80 or 3306 | stop it, check with `docker ps` |
+| App in Docker cannot connect to MySQL | `DB_HOST=127.0.0.1` is in `.env` or in the terminal | remove it |
+| Changes in `.env` do nothing | old values are exported in the terminal | `unset` (see above) or new terminal |
+| Page opens on the server but not through VPN | `APP_BIND_IP` is not set | set it, run again, check `docker port` |
+| `Access denied for user` | password in `.env` is not the password in the database | see [compose.md](docs/compose.md#troubleshooting) |
+| `Container name ... is already in use` | old container with this name | `docker rm` it |
+| Start stops with a message about duplicate titles | `UNIQUE` migration found duplicates | use the SQL in CHANGELOG, "Migration notes" |
 
-## 5. Check the databases
+---
 
-```bash
-docker exec -it mind_card_db mysql -uroot -p --default-character-set=utf8mb4 -e "SHOW DATABASES;"
-```
-
-The main database and mind_card_notes_test must be listed. If the test database is missing (the volume was created without the init script):
-
-```bash
-docker exec -it mind_card_db mysql -uroot -p -e "CREATE DATABASE IF NOT EXISTS mind_card_notes_test CHARACTER SET utf8mb4; GRANT ALL ON mind_card_notes_test.* TO 'YOUR_DB_USER'@'%';"
-```
-
-## 6. Update
-
-```bash
-git pull
-docker compose up -d --build
-```
-
-For a new release set APP_VERSION (for example 1.5) in .env first.
-
-## 7. Connecting to mySQL from .venv
-
-```
-DB_HOST=127.0.0.1 pytest
-```
+*New instruction: Needs → Steps → Verify → Update → Stop and clean up → Troubleshooting.*

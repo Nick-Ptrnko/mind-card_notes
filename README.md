@@ -2,7 +2,7 @@
 
 A personal log of mental cards designed to recreate the original **Zettelkasten** philosophy, which often gets lost when managing complex knowledge bases in tools like Obsidian. Each mental card is meant to be compact and contain a single idea that can be recalled from memory at the moment of creation. When returning to a card later, its content should be easy to remember—or, if forgotten, easy to reconstruct.
 
-Beyond its practical utility for taking notes and accessing them from any device via **WireGuard VPN**, this application was built specifically as a hands-on project for practicing Python development.
+Beyond its practical use for taking notes and accessing them from any device via WireGuard VPN, this application was built specifically as a hands-on project to practice DevOps engineering.
 
 ---
 
@@ -24,76 +24,66 @@ Beyond its practical utility for taking notes and accessing them from any device
   * Added support for highlighting text with markers (`==text==`).
 * **Responsiveness and UX:** The interface supports a dark theme, live search of notes by title "on the fly", grouping of notes by creation dates, and convenient editing of the profile description (`bio.txt`).
 
-## The ./db folder
+---
 
-Everything about the database that is not application code:
+## 🚀 DevOps Practice
 
-```
-db/
-├── init/              # one-time scripts, run only when the MySQL volume is empty
-│   └── 01-test-db.sh  # creates the test database and grants rights
-├── scripts-backup/    # maintenance scripts, run by hand
-│   ├── backup.sh      # database -> db/backups/*.sql.gz
-│   └── restore.sh     # dump -> database
-└── backups/           # dumps; keep them out of git and out of the image
-```
+The project is also a place to learn DevOps. Each part below has its own instruction. Parts that are not done yet are marked **Planned**.
 
-Add `db/backups/*` to .gitignore and `db/` to .dockerignore.
+### 📦 Containers
 
-## Default names
-If `container_name:`, `image:` and the volume `name:` are absent, Compose builds names from the project folder (here mind-card_notes_docker_compose) and the service name:
+* **Docker:** The app image is built from `python:3.11-slim`. Dependencies are in their own layer, so rebuilds are fast.
+* **Docker Compose:** One command starts MySQL and the app. The database has a healthcheck, and the app starts only when the database is healthy.
+* **Data:** Notes live in a named volume. They stay after a restart or a rebuild.
+* **Three ways to run:** in a `.venv`, in Docker without Compose, in Docker Compose.
+* **Instructions:** [.venv](docs/venv.md), [Docker](docs/docker.md), [Compose](docs/compose.md).
 
-| What | Generated name |
-|------|----------------|
-| Application container | mind-card_notes_docker_compose-app-1 |
-| Database container | mind-card_notes_docker_compose-mind_card_db-1 |
-| Application image | mind-card_notes_docker_compose-app:latest |
-| Volume | mind-card_notes_docker_compose_db_data |
-| Network | mind-card_notes_docker_compose_default |
+### 🔁 Continuous Integration
 
-Such names depend on the folder name: rename the folder and you get new names, including a new empty volume.
+* **GitHub Actions:** Every push runs `flake8` (style and complexity) and the tests. The two jobs run at the same time.
+* **Real database in tests:** Tests run on a MySQL 9.7 service container, in a separate test database. A guard stops the tests if they point to the real database.
+* **Coverage:** `coverage` shows how much of `src/` the tests run.
+* **Image publishing:** If lint and tests pass, the image goes to Docker Hub: `latest` from `master`, and `1.5` from the git tag `v1.5`.
+* **Instruction:** [CI](docs/ci.md).
 
-## Everyday commands
+### 🔐 Configuration and Secrets
 
-```bash
-docker compose ps                  # status
-docker compose logs -f app         # application logs
-docker compose restart app         # restart the application
-docker compose up -d --build       # rebuild and start after code changes
-docker compose down                # stop; the data stays in the volume
-```
+* **`.env`:** Passwords and settings are in `.env`. It is not in git and not in the image. `.env.example` shows the names.
+* **GitHub Secrets:** The Docker Hub login is stored in GitHub Secrets. The CI job token can only read the code.
+* **Least privilege:** The app gets only the variables it needs, not the MySQL root password.
+* **Network:** The app has no login. Access is only through WireGuard, and the container listens on one IP.
 
-Never add `-v` to `down`: it deletes the volume with all notes.
+### 💾 Data and Backups
 
-## Backup and restore
+* **Database dump:** Scripts make a `mysqldump` of the database. Restore asks before it replaces data.
+* **JSON backup:** The web page can also save notes to a JSON file.
+* **Instruction:** [Backup and restore](docs/compose.md#backup-and-restore).
 
-```bash
-./db/scripts-backup/backup.sh              # dump to db/backups/
-./db/scripts-backup/restore.sh             # restore the newest dump (asks first)
-./db/scripts-backup/restore.sh db/backups/FILE.sql.gz   # restore a chosen dump
-```
+### 🏷 Versions and Releases
 
-The "Backup" and "Restore" buttons in the web UI use a separate JSON file, data/mind_card_backup.json. It is appended to on every backup.
+* **Changelog:** Changes are written in [CHANGELOG.md](CHANGELOG.md) ([Keep a Changelog](https://keepachangelog.com/en/1.1.0/)).
+* **Tags:** A git tag `vX.Y` makes the Docker tag `X.Y`. A published tag is never overwritten.
+* **Pinned versions:** Python packages have fixed versions in `requirements.txt`.
+* **Instruction:** [Release steps](docs/ci.md#release).
 
-## Working with Cyrillic in the database
+### 🗓 Planned
 
-```bash
-docker exec -it mind_card_db mysql -uroot -p --default-character-set=utf8mb4 mind_card_notes
-```
+* **CD:** Automatic deploy of a new image to the server.
+* **Kubernetes:** Run the app and MySQL in a cluster.
+* **Azure:** Delivery of the image to Azure.
+* **Terraform:** Infrastructure as code.
 
-Without the flag the client prints `???` (the data itself is fine). Inside an open session:
+Each one will get its own instruction.
 
-```sql
-SET NAMES utf8mb4;
-SELECT id, title FROM notes;
-SELECT id, HEX(title) FROM notes LIMIT 3;   -- D0../D1.. = valid UTF-8
-```
+---
 
-Never INSERT or UPDATE Cyrillic in a session without the flag: real `?` would be stored.
+## 📚 Documentation
 
-## Tests
-
-```bash
-pip install -r requirements-dev.txt
-DB_HOST=127.0.0.1 pytest      # port 3306 is open on 127.0.0.1 only; cleans only mind_card_notes_test
-```
+| File | What |
+|------|------|
+| [INSTRUCTION.md](INSTRUCTION.md) | Start here: `.env`, check, common errors |
+| [docs/venv.md](docs/venv.md) | Run in `.venv`, run tests |
+| [docs/docker.md](docs/docker.md) | Run in Docker without Compose |
+| [docs/compose.md](docs/compose.md) | Run with Compose, database folder, backups |
+| [docs/ci.md](docs/ci.md) | CI and releases |
+| [CHANGELOG.md](CHANGELOG.md) | What changed in each version |

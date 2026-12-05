@@ -27,8 +27,8 @@ services:
       start_period: 30s
 
   app:
-    # Continues the existing image line: nickptrnko/mind-card_notes:1.2, 1.3, ...
-    image: nickptrnko/mind-card_notes:${APP_VERSION:-1.5}
+    image: nickptrnko/mind-card_notes:${APP_VERSION:?set APP_VERSION in .env}
+    #The tag is the value of `APP_VERSION` from `.env`. If `APP_VERSION` is not set or is empty, Compose stops and shows the message `set APP_VERSION in .env`.
     build:
       context: .
       tags:
@@ -52,12 +52,12 @@ services:
 
 volumes:
   # --- Variant A (default): the volume does NOT exist yet. Compose creates it on the first start. ---
-  db_data:
-    name: mysql97_data
+  #db_data:
+   # name: mysql97_data
 
   # --- Variant B: the volume ALREADY exists (it must hold MySQL 9.7 data).
   # Comment out variant A above, uncomment the three lines below.
   # If your volume has another name, change "name". Compose never creates or removes it.
-  # db_data:
-  #   external: true
-  #   name: mysql97_data
+  db_data:
+    external: true
+    name: mind_card_db_data

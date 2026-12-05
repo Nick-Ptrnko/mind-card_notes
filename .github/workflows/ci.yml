@@ -1,39 +1,39 @@
-# Назва workflow: її видно у вкладці Actions на GitHub
+# Name of the workflow. You can see it in the Actions tab on GitHub.
 name: ci
 run-name: CI run by ${{ github.actor }}
-# Коли запускати: при кожному push (у будь-яку гілку).
+# When to run: on every push (any branch and any tag).
 on: push
 
-# Мінімальні права для GITHUB_TOKEN: лише читання коду
+# Smallest rights for GITHUB_TOKEN: it can only read the code.
 permissions:
   contents: read
 
 jobs:
-  # Job 1: перевірка стилю коду. Швидка, MySQL не потрібна
+  # Job 1: check the code style. It is fast and does not need MySQL.
   python-ci_lint:
     runs-on: ubuntu-latest
     steps:
-      - name: Завантажити код
+      - name: Get the code
         uses: actions/checkout@v7
 
-      - name: Встановити Python
+      - name: Install Python
         uses: actions/setup-python@v7
         with:
           python-version: "3.11"
 
-      - name: Встановити flake8
+      - name: Install flake8
         run: pip install flake8==7.5.0
 
-      # Налаштування (довжина рядка, складність функцій) беруться з файлу .flake8
-      - name: Перевірити стиль і складність (flake8)
+      # The rules (line length, function complexity) are in the file .flake8
+      - name: Check style and complexity (flake8)
         run: flake8 .
 
-  # Job 2: тести (виконується паралельно з lint)
+  # Job 2: tests. It runs at the same time as lint.
   python-ci_test:
-    # Віртуальна машина, на якій виконується job
+    # The virtual machine for this job
     runs-on: ubuntu-latest
 
-    # Тестам потрібна MySQL. GitHub підніме її в окремому контейнері
+    # The tests need MySQL. GitHub starts it in a separate container.
     services:
       mysql:
         image: mysql:9.7
@@ -41,81 +41,89 @@ jobs:
           MYSQL_ROOT_PASSWORD: root
         ports:
           - 3306:3306
-        # Чекаємо, поки MySQL буде готова приймати підключення
+        # Wait until MySQL is ready for connections
         options: >-
           --health-cmd="mysqladmin ping -h 127.0.0.1 -proot"
           --health-interval=5s
           --health-timeout=5s
           --health-retries=10
 
-    # Ті самі змінні, що у вашому .env (він у .gitignore, тому на GitHub його немає).
-    # Значення тут тестові: база живе лише поки йде CI.
-    # root потрібен, щоб conftest.py міг створити тестову базу
+    # The same names as in your .env (it is not in git, so GitHub does not have it).
+    # These values are for tests only. The database lives only while CI runs.
+    # root is needed so conftest.py can make the test database.
     env:
       DB_HOST: 127.0.0.1
       DB_USER: root
       DB_PASSWORD: root
       DB_NAME: mind_card_notes_test
 
-    # Кроки виконуються по черзі, зверху вниз
+    # The steps run one by one, from top to bottom
     steps:
-      - name: Завантажити код
+      - name: Get the code
         uses: actions/checkout@v7
 
-      - name: Встановити Python
+      - name: Install Python
         uses: actions/setup-python@v7
         with:
           python-version: "3.11"
 
-      - name: Встановити залежності
+      - name: Install packages
         run: pip install -r requirements-dev.txt
 
-      # coverage запускає pytest і рахує, який відсоток коду з src/ виконали тести
-      - name: Запустити тести з coverage
+      # coverage runs pytest and counts how much of src/ the tests run
+      - name: Run tests with coverage
         run: coverage run --source=src -m pytest
 
-      # Таблиця покриття по файлах з'явиться в логах цього кроку
-      - name: Показати звіт coverage
+      # The table with the result for each file is in the log of this step
+      - name: Show the coverage report
         run: coverage report
 
-  # Job 3: збірка Docker-образу і push на Docker Hub.
+  # Job 3: build the Docker image and push it to Docker Hub.
   docker-ci:
-    # Запускається лише якщо і lint, і test пройшли успішно
+    # Runs only if both lint and tests are green
     needs: [python-ci_lint, python-ci_test]
-    # ...і лише для гілки master або git-тегу виду v1.5 (develop та інші гілки пропускають цю job)
+    # ...and only on the branch master or on a git tag like v1.5.
+    # Other branches (develop and so on) skip this job.
     if: github.ref == 'refs/heads/master' || startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     steps:
-      - name: Завантажити код
+      - name: Get the code
         uses: actions/checkout@v7
 
-      # Зберігає код з src/ як артефакт: його можна завантажити зі сторінки запуску в Actions
-      - name: Зберегти код як артефакт
+      # Optional. Saves the src/ folder as a file you can download from the run page.
+      # The image does not use it: the image is built from the repository.
+      - name: Save the code as an artifact
         uses: actions/upload-artifact@v7
         with:
           name: python-artifacts
           path: ./src
 
-      # Секрети задаються в Settings → Secrets and variables → Actions
-      - name: Увійти в Docker Hub
+      # The secrets are set in Settings → Secrets and variables → Actions.
+      # How to make them: docs/ci.md, "Set up Docker Hub".
+      - name: Log in to Docker Hub
         uses: docker/login-action@v4
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
 
-      # Формує теги образу:
-      #  - push у master        -> latest
-      #  - git-тег v1.5         -> 1.5 (літера v відкидається)
-      - name: Підготувати теги та мітки образу
+      # Makes the image tags and labels:
+      #  - push to master -> latest (not a release; it moves with every push)
+      #  - git tag v1.5   -> 1.5 (the letter v is removed)
+      #  - push to a branch with no git tag -> no numbered tag
+      - name: Make image tags and labels
         id: meta
         uses: docker/metadata-action@v6
+        # tags:
+        #  - latest: only on the default branch (master)
+        #  - type=match reads the git tag. Tag v1.5 matches v(.*), and group=1
+        #    takes the part in the brackets: 1.5. No git tag = no tag from this rule.
         with:
           images: nickptrnko/mind-card_notes
           tags: |
             type=raw,value=latest,enable={{is_default_branch}}
             type=match,pattern=v(.*),group=1
 
-      - name: Зібрати образ і запушити
+      - name: Build the image and push it
         uses: docker/build-push-action@v7
         with:
           context: .
