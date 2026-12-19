@@ -1,0 +1,60 @@
+name: afirmation
+
+services:
+  afirmation_db:
+    image: mysql:9.7
+    container_name: afirmation_db
+    restart: unless-stopped
+    environment:
+      # Used only on the first start, when the volume is empty.
+      # DB_ROOT_PASSWORD - the healthcheck uses it
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD}
+      MYSQL_DATABASE: ${DB_NAME}
+      MYSQL_USER: ${DB_USER}
+      MYSQL_PASSWORD: ${DB_PASSWORD}
+    volumes:
+      - db_data:/var/lib/mysql
+      # One-time scripts (test database). Run only when the volume is empty; ignored otherwise.
+      - ./db/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p$$MYSQL_ROOT_PASSWORD --silent"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 30s
+
+  app:
+    image: nickptrnko/mind-card_notes:affirmation
+    build:
+      context: .
+      tags:
+        - nickptrnko/mind-card_notes:affirmation
+    container_name: afirmation_app
+    restart: unless-stopped
+    environment:
+      DB_HOST: ${DB_HOST:-afirmation_db}
+      DB_NAME: ${DB_NAME}
+      DB_USER: ${DB_USER}
+      DB_PASSWORD: ${DB_PASSWORD}
+      APP_TIMEZONE: ${APP_TIMEZONE:-Europe/Kyiv}
+    depends_on:
+      afirmation_db:
+        condition: service_healthy
+    ports:
+      # Host:81 -> container:8000
+      #- "${APP_BIND_IP:-10.0.0.1}:81:8000"
+      - "192.168.0.27:81:8000"
+    volumes:
+      - ./data/afirmation:/app/data
+
+volumes:
+  # --- Variant A (default): the volume does NOT exist yet. Compose creates it on the first start. ---
+  #db_data:
+    #name: afirmation_db_data
+
+  # --- Variant B: the volume ALREADY exists (it must hold MySQL 9.7 data).
+  # Comment out variant A above, uncomment the three lines below.
+  # If your volume has another name, change "name". Compose never creates or removes it.
+  db_data:
+    external: true
+    name: afirmation_db_data
